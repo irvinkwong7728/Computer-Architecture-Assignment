@@ -1,0 +1,602 @@
+.model small
+.stack 100
+.data
+
+	newline db 13,10,"$"
+;-------------------------------------------------------for user input---------------------------------------------------------------
+
+	msg1 db "Income (4 integers, 'space' to input expense): RM$" 
+	income_table  label byte
+	max1 db 5
+	act1 db ?
+	num1 dw 4 dup($)
+	msg2 db "Expense (4 integers, 'space' to show your cash flow): RM$"
+	expense_table label byte
+	max2 db 5
+	act2 db ?
+	num2 dw 4 dup ("$")	;amount
+	;continue
+	
+;------------------------------------------------------------output----------------------------------------------------------
+
+	msg3 db 13,10,"Total income (RM)  : $"
+	sum1 dw 0
+	digit1 db 0
+	digit2 db 0
+	digit3 db 0
+	digit4 db 0
+	digit5 db 0
+	digit6 db 0
+	digit7 db 0
+	digit8 db 0
+	printIncome db 5 dup ("$")
+	tincome dw 0
+	msg4 db 13,10,"Total expense (RM) : $"
+	sum2 dw 0
+	msg5 db 13,10,"Balance (RM) : $"
+	balance dw ?	;income - expense
+	;if negative:
+	;balance = expense - income
+	ten dw 10
+	minus db "(negative balance)$"
+
+;-----------------------------------------------------------analysis----------------------------------------------------------
+
+	expenseflag db 0
+	posflag db 0
+	negflag db 0
+	count dw 0
+	analysis db 13,10,"Analysis : $"
+	;if balance = positive
+	positive1 db 13,10,"You have a surplus of RM$"
+	;balance
+	positive2 db " (balance) and a positive cash flow.$",13,10
+
+	;if balance = negative
+	negative1 db 13,10,"You have a deficit of RM$"
+	;balance
+	negative2 db " (balance) and a negative cash flow.$"
+	negative3 db 13,10,"You should reduce expenses.$"
+
+;-----------------------------------------------------------Invalid-----------------------------------------------------------------
+
+	inv_msg db 13,10,"Please enter integer only.$",13,10,'$'
+
+;-----------------------------------------------------------------------------------------------------------------------------------
+
+.code
+main proc
+	mov ax, @data
+   	mov ds, ax
+
+    	call CLR1
+	call income
+
+main endp
+
+;------------------------------------------------
+
+CLR1 proc
+	;Clear screen
+	mov ax,0600h
+	mov bh,07h
+	mov cx,0000h
+	mov dx,184fh
+	int 10h
+
+	;Cursor
+	mov ah,02h
+	mov bh,0
+	mov dx,0000h
+	int 10h
+
+	ret
+CLR1 endp
+
+;---------------------------------------------------------------
+
+income proc
+	
+output1:
+    	; Display income prompt
+    	mov ah, 09h
+    	lea dx, msg1
+    	int 21h
+
+	mov bx,0
+	mov cx,4
+	mov si,0
+inp1:
+	mov ah,01h
+	int 21h
+	mov ah,0
+	mov num1[si],ax
+
+	cmp num1[si],20h
+	je next1
+
+	cmp num1[si],08h
+	je delete1
+
+	cmp al, '0'
+	jb invalidInput
+	cmp al, '9'
+	ja invalidInput
+	
+	cmp cx,4
+	jne cdigit2
+	mov ah,0
+	mov ax,num1[si]
+	sub al,30h
+	mov dx,1000h
+	mul dx
+	add di,ax
+	add bx,ax
+	mov dx,ax
+
+loopinp1:
+	inc si
+	loop inp1
+
+next1:
+	mov al,0
+	mov bx,0
+	call calc1
+
+cdigit2:
+	cmp cx,3
+	jne cdigit3
+	mov ah,0
+	mov ax,num1[si]
+	sub al,30h
+	mov dx,100h
+	mul dx
+	add di,ax
+	add bx,ax
+	mov dx,ax
+	jmp loopinp1
+delete1:
+	call backspace1
+cdigit3:
+	cmp cx,2
+	jne cdigit4
+	mov ah,0
+	mov ax,num1[si]
+	sub al,30h
+	mov dl,10h
+	mul dl
+	add di,ax
+	add bx,ax
+	mov dx,ax
+	jmp loopinp1
+cdigit4:
+	mov ah,0
+	mov ax,num1[si]
+	sub al,30h
+	add di,ax
+	add bx,ax
+	mov dx,ax
+
+	mov ah,09h
+	lea dx,newline
+	int 21h
+
+	jmp output1
+invalidInput:
+	sub di,bx
+	mov ax,0
+
+	mov ah,09h
+	lea dx,inv_msg
+	int 21h
+
+	mov ah,09h
+	lea dx,newline
+	int 21h
+
+	jmp output1
+
+income endp
+
+;------------------------------------------------------------
+
+calc1 proc
+	mov dx,0
+	mov ax,di
+	mov bx,100h
+
+	div bx	;3,4 in dl 1,2 in al
+	mov bx,0
+	mov bl,10h
+	div bl
+	add ax,3030h
+	mov digit1,al
+	mov digit2,ah
+	mov ax,dx
+	div bl
+	add ax,3030h
+	mov digit3,al
+	mov digit4,ah
+	mov dx,0
+digitchecking1:
+	cmp digit4,39h
+	ja realign1
+	cmp digit3,39h
+	ja realign2
+	cmp digit2,39h
+	ja realign3
+	push di
+	mov di,0
+	jmp output2
+
+calc1 endp
+realign1:
+	sub digit4,0ah
+	add digit3,01h
+	jmp digitchecking1
+realign2:
+	sub digit3,0ah
+	add digit2,01h
+	jmp digitchecking1
+realign3:
+	sub digit2,0ah
+	add digit1,01h
+	jmp digitchecking1
+;---------------------------------------------------
+
+backspace1 proc
+	sub bx,dx
+	sub di,dx
+	cmp si, offset num1
+	add cx,1
+	jmp inp1
+
+    	; Handle backspace: Move the cursor back and clear the character
+    	dec si
+    	mov num1[si],"$"
+
+    	; Move cursor back on screen
+    	mov ah, 02h
+    	mov dl, 08h        ; Backspace character
+    	int 21h
+
+    	; Clear the character on screen
+    	mov ah, 02h
+    	mov dl, ' '
+    	int 21h
+
+    	; Move cursor back again to overwrite the cleared space
+    	mov ah, 02h
+    	mov dl, 08h
+    	int 21h
+	
+	; Continue input
+	jmp inp1
+
+backspace1 endp
+
+;-----------------------------------------
+
+expense proc
+output2:
+	mov ah,09h
+	lea dx,newline
+	int 21h
+
+	;display expense prompt
+    	mov ah, 09h
+    	lea dx, msg2
+    	int 21h
+
+	mov bx,0
+	mov cx,4
+	mov si,0
+
+inp2:
+	mov ah,01h
+	int 21h
+	mov ah,0
+	mov num2[si],ax
+
+	cmp num2[si],20h
+	je next2
+
+	cmp num2[si],08h
+	je delete2
+
+	cmp al, '0'
+	jb invalidInput2
+	cmp al, '9'
+	ja invalidInput2
+	
+	cmp cx,4
+	jne cdigit6
+	mov ah,0
+	mov ax,num2[si]
+	sub al,30h
+	mov dx,1000h
+	mul dx
+	add di,ax
+	add bx,ax
+	mov dx,ax
+
+loopinp2:
+	inc si
+	loop inp2
+
+next2:
+	mov al,0
+	mov bx,0
+	call calc2
+cdigit6:
+	cmp cx,3
+	jne cdigit7
+	mov ah,0
+	mov ax,num2[si]
+	sub al,30h
+	mov dx,100h
+	mul dx
+	add di,ax
+	add bx,ax
+	mov dx,ax
+	jmp loopinp2
+delete2:
+	call backspace2
+cdigit7:
+	cmp cx,2
+	jne cdigit8
+	mov ah,0
+	mov ax,num2[si]
+	sub al,30h
+	mov dl,10h
+	mul dl
+	add di,ax
+	add bx,ax
+	mov dx,ax
+	jmp loopinp2
+cdigit8:
+	mov ah,0
+	mov ax,num2[si]
+	sub al,30h
+	add di,ax
+	add bx,ax
+	mov dx,ax
+
+	jmp output2
+invalidInput2:
+	sub di,bx
+	mov ax,0
+
+	mov ah,09h
+	lea dx,inv_msg
+	int 21h
+
+	mov ah,09h
+	lea dx,newline
+	int 21h
+
+	jmp output2
+
+expense endp
+;------------------------------------------------------------
+
+calc2 proc
+	mov dx,0
+	mov ax,di
+	mov bx,100h
+
+	div bx	;3,4 in dl 1,2 in al
+	mov bx,0
+	mov bl,10h
+	div bl
+	add ax,3030h
+	mov digit5,al
+	mov digit6,ah
+	mov ax,dx
+	div bl
+	add ax,3030h
+	mov digit7,al
+	mov digit8,ah
+	mov dx,0
+digitchecking2:
+	cmp digit8,39h
+	ja realign4
+	cmp digit7,39h
+	ja realign5
+	cmp digit6,39h
+	ja realign6
+	call print
+
+calc2 endp
+realign4:
+	sub digit8,0ah
+	add digit7,01h
+	jmp digitchecking2
+realign5:
+	sub digit7,0ah
+	add digit6,01h
+	jmp digitchecking2
+realign6:
+	sub digit6,0ah
+	add digit5,01h
+	jmp digitchecking2
+
+;-----------------------------------------------
+
+backspace2 proc
+	sub bx,dx
+	sub di,dx
+	cmp si, offset num2
+	add cx,1
+	jmp inp2
+
+    	; Handle backspace: Move the cursor back and clear the character
+    	dec si
+    	mov num2[si],"$"
+
+    	; Move cursor back on screen
+    	mov ah, 02h
+    	mov dl, 08h        ; Backspace character
+    	int 21h
+
+    	; Clear the character on screen
+    	mov ah, 02h
+    	mov dl, ' '
+    	int 21h
+
+    	; Move cursor back again to overwrite the cleared space
+    	mov ah, 02h
+    	mov dl, 08h
+    	int 21h
+	
+	; Continue input
+	jmp inp2
+
+backspace2 endp
+
+;-----------------------------------------
+
+print proc	
+	cmp digit3,00h
+	jb sub1
+sub1: 
+	sub digit3,06h
+
+	;show total income and total expense
+	mov ah,09h
+	lea dx,msg3
+	int 21h
+
+total1:
+	mov ah,02h
+	mov dl,digit1
+	int 21h
+	mov ah,02h
+	mov dl,digit2
+	int 21h
+	mov ah,02h
+	mov dl,digit3
+	int 21h
+	sub digit4,04h
+	mov ah,02h
+	mov dl,digit4
+	int 21h
+	
+	mov ah,09h
+	lea dx,msg4
+	int 21h
+
+	mov ah,02h
+	mov dl,digit5
+	int 21h
+	mov ah,02h
+	mov dl,digit6
+	int 21h
+	mov ah,02h
+	mov dl,digit7
+	int 21h
+	mov ah,02h
+	mov dl,digit8
+	int 21h
+
+	mov ah,09h
+ 	lea dx,msg5
+	int 21h
+
+	;calculate balance
+	pop bp	;bp=income, di=expense
+	pop bp
+	pop bp
+	cmp bp,di	;if income<expense
+	jb expensemore	;jump to balance=expense-sum			PROBLEM HERE
+	mov balance,bp
+	sub balance,di
+	jmp calcbalancedigits
+
+expensemore:
+	mov balance,di
+	sub balance,bp
+	inc expenseflag
+	mov si,balance
+calcbalancedigits:
+	mov dx,0
+	mov bx,100h
+	mov ax,0
+	mov ax,si
+	div bx	;al=first 2 digits of balance, dl=last 2 digits of balance
+	mov bx,10h
+	div bl	;al=first digit, ah=second digit
+	add ax,3030h
+	mov cx,ax
+	mov ax,dx
+	div bl	;al=third digit, ah=fourth digit
+	add ax,3030h
+	mov bx,ax
+	
+	;code for print balance
+	mov ah,02h
+	mov dl,cl	;firstdigit
+	int 21h
+	mov ah,02h
+	mov dl,ch	;seconddigit
+	int 21h
+	mov ah,02h
+	mov dl,bl	;thirddigit
+	int 21h
+	mov ah,02h
+	mov dl,bh	;fourthdigit
+	int 21h
+	cmp posflag,1
+	je afterpo
+	cmp negflag,1
+	je afterne
+	cmp expenseflag,1
+	jne analysisoutput
+	mov ah,09h
+	lea dx,minus
+	int 21h
+	jmp ne_output
+analysisoutput:
+	mov ah,09h
+	lea dx,analysis
+	int 21h
+
+	;if positive
+	cmp expenseflag,0
+	jmp po_output
+
+	;if negative
+	cmp expenseflag,1
+	jmp ne_output
+
+po_output:
+	mov ah,09h
+	lea dx,positive1
+	int 21h
+	inc posflag
+	jmp calcbalancedigits
+afterpo:
+	mov ah,09h
+	lea dx,positive2
+	int 21h
+	jmp printend
+ne_output:
+	mov ah,09h
+	lea dx,negative1
+	int 21h
+	inc negflag
+	jmp calcbalancedigits
+afterne:
+	mov ah,09h
+	lea dx,negative2
+	int 21h
+
+	mov ah,09h
+	lea dx,negative3
+	int 21h
+printend:
+	mov ah,4ch
+	int 21h
+print endp
+
+end main
